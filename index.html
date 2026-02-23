@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RS Préstamos</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.29/jspdf.plugin.autotable.min.js"></script>
+
+<style>
+body{font-family:Arial;background:#eef1f4;margin:0}
+#loginBox{display:flex;height:100vh;justify-content:center;align-items:center}
+.card{background:#fff;padding:30px;width:100%;max-width:350px;border-radius:12px;box-shadow:0 5px 20px rgba(0,0,0,0.1)}
+
+input,select,button{padding:8px;font-size:14px;border-radius:8px;border:1px solid #ddd}
+button{cursor:pointer;transition:0.2s}
+
+.primary{background:#1A73E8;color:#fff;border:none}
+.primary:hover{background:#1558b0}
+
+.secondary{background:#4b5563;color:#fff;border:none}
+.secondary:hover{background:#374151}
+
+.danger{background:#e53935;color:#fff;border:none}
+.danger:hover{background:#b71c1c}
+
+.topbar{
+  display:flex;
+  align-items:center;
+  gap:15px;
+  padding:12px 20px;
+  background:#0B3D91;
+  color:#fff;
+  flex-wrap:wrap;
+}
+
+.logo{
+  width:50px;
+  height:50px;
+  border-radius:50%;
+  object-fit:cover;
+  border:2px solid #fff;
+}
+
+.topbar h2{margin:0;font-size:18px;color:#fff}
+
+table{
+  width:95%;
+  margin:15px auto;
+  border-collapse:collapse;
+  background:#fff;
+  border-radius:12px;
+  overflow:hidden;
+  box-shadow:0 5px 15px rgba(0,0,0,0.08);
+}
+
+th,td{
+  padding:10px;
+  border-bottom:1px solid #eee;
+  text-align:left;
+  font-size:14px;
+}
+
+tr:hover{background:#f9fafb}
+
+.estado select{
+  border:none;
+  font-weight:bold;
+  padding:6px;
+  border-radius:8px;
+  color:#fff;
+}
+
+.estado.activo select{background:#1A73E8}
+.estado.atrasado select{background:#C0392B}
+.estado.pagado select{background:#27AE60}
+
+.modal{
+  display:none;
+  position:fixed;
+  inset:0;
+  background:rgba(0,0,0,0.4);
+  justify-content:center;
+  align-items:center;
+}
+
+.modal-content{
+  background:#fff;
+  padding:20px;
+  border-radius:12px;
+  width:320px;
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+</style>
+</head>
+
+<body>
+
+<div id="loginBox">
+  <div class="card">
+    <h3>Acceso privado</h3>
+    <input id="password" type="password" placeholder="Contraseña">
+    <button class="primary" onclick="login()">Entrar</button>
+    <div id="error" style="color:red;text-align:center"></div>
+  </div>
+</div>
+
+<div id="main" style="display:none;">
+  <div class="topbar">
+    <img src="img/logo.png" class="logo">
+    <h2>RS Préstamos</h2>
+    <input id="search" placeholder="Buscar..." onkeyup="render()">
+    <button class="primary" onclick="openModal()">➕ Nuevo</button>
+    <button class="secondary" onclick="exportPDF()">📄 PDF</button>
+    <button class="secondary" onclick="logout()">Cerrar sesión</button>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Nombre</th>
+        <th>Monto</th>
+        <th>Interés</th>
+        <th>Plazo</th>
+        <th>Cuota</th>
+        <th>Inicio</th>
+        <th>Vencimiento</th>
+        <th>Balance</th>
+        <th>Estado</th>
+        <th>Acciones</th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+</div>
+
+<div class="modal" id="modal">
+  <div class="modal-content">
+    <h3>Nuevo cliente</h3>
+    <input id="nombre" placeholder="Nombre">
+    <input id="monto" placeholder="Monto">
+    <input id="interes" placeholder="Interés %">
+    <select id="plazo">
+      <option value="13 semanas">13 semanas</option>
+      <option value="8 semanas">8 semanas</option>
+      <option value="48 días">48 días</option>
+    </select>
+    <button class="primary" onclick="add()">Guardar</button>
+    <button onclick="closeModal()">Cancelar</button>
+  </div>
+</div>
+
+<script>
+const PASSWORD="1234";
+let data=JSON.parse(localStorage.getItem("data"))||[];
+let editIndex=null;
+
+function login(){
+  if(document.getElementById("password").value===PASSWORD){
+    document.getElementById("loginBox").style.display="none";
+    document.getElementById("main").style.display="block";
+    render();
+  } else {
+    document.getElementById("error").innerText="Contraseña incorrecta";
+  }
+}
+
+function logout(){location.reload();}
+function openModal(){document.getElementById("modal").style.display="flex";}
+function closeModal(){document.getElementById("modal").style.display="none";}
+
+function calcCuota(monto,plazo){
+  if(plazo==="13 semanas") return (monto/13).toFixed(2);
+  if(plazo==="8 semanas") return (monto/8).toFixed(2);
+  if(plazo==="48 días") return (monto/48).toFixed(2);
+  return "0.00";
+}
+
+function calcVencimiento(inicio,plazo){
+  const d=new Date(inicio);
+  if(plazo==="13 semanas") d.setDate(d.getDate()+91);
+  if(plazo==="8 semanas") d.setDate(d.getDate()+56);
+  if(plazo==="48 días") d.setDate(d.getDate()+48);
+  return d;
+}
+
+function add(){
+  const nombre=document.getElementById("nombre").value;
+  const monto=parseFloat(document.getElementById("monto").value)||0;
+  const interes=parseFloat(document.getElementById("interes").value)||0;
+  const plazo=document.getElementById("plazo").value;
+
+  if(!nombre || monto<=0){
+    alert("Complete los datos correctamente");
+    return;
+  }
+
+  const inicio=new Date();
+  const venc=calcVencimiento(inicio,plazo);
+
+  const cliente={
+    nombre,monto,interes,plazo,
+    cuota:calcCuota(monto,plazo),
+    inicio:inicio.toLocaleDateString(),
+    vencimiento:venc.toLocaleDateString(),
+    balance:(monto*(1+interes/100)).toFixed(2),
+    estado:"activo"
+  };
+
+  if(editIndex===null){
+    data.push(cliente);
+  } else {
+    data[editIndex]=cliente;
+    editIndex=null;
+  }
+
+  localStorage.setItem("data",JSON.stringify(data));
+  render();
+  closeModal();
+
+  document.getElementById("nombre").value="";
+  document.getElementById("monto").value="";
+  document.getElementById("interes").value="";
+}
+
+function editCliente(i){
+  const c=data[i];
+  document.getElementById("nombre").value=c.nombre;
+  document.getElementById("monto").value=c.monto;
+  document.getElementById("interes").value=c.interes;
+  document.getElementById("plazo").value=c.plazo;
+  editIndex=i;
+  openModal();
+}
+
+function delCliente(i){
+  data.splice(i,1);
+  localStorage.setItem("data",JSON.stringify(data));
+  render();
+}
+
+function render(){
+  const rows=document.getElementById("rows");
+  const search=document.getElementById("search").value.toLowerCase();
+  const hoy=new Date();
+  rows.innerHTML="";
+
+  data.forEach((r,i)=>{
+    const venc=new Date(r.vencimiento);
+    if(venc<hoy && r.estado!=="pagado") r.estado="atrasado";
+
+    if(JSON.stringify(r).toLowerCase().includes(search)){
+      rows.innerHTML+=`
+      <tr>
+        <td>${r.nombre}</td>
+        <td>$${Number(r.monto).toLocaleString()}</td>
+        <td>${r.interes}%</td>
+        <td>${r.plazo}</td>
+        <td>$${r.cuota}</td>
+        <td>${r.inicio}</td>
+        <td>${r.vencimiento}</td>
+        <td>$${r.balance}</td>
+        <td class="estado ${r.estado}">
+          <select onchange="changeEstado(${i},this.value)">
+            <option value="activo" ${r.estado=='activo'?'selected':''}>Activo</option>
+            <option value="atrasado" ${r.estado=='atrasado'?'selected':''}>Atrasado</option>
+            <option value="pagado" ${r.estado=='pagado'?'selected':''}>Pagado</option>
+          </select>
+        </td>
+        <td>
+          <button class="primary" onclick="editCliente(${i})">Editar</button>
+          <button class="danger" onclick="delCliente(${i})">Eliminar</button>
+        </td>
+      </tr>`;
+    }
+  });
+
+  localStorage.setItem("data",JSON.stringify(data));
+}
+
+function changeEstado(i,val){
+  data[i].estado=val;
+  localStorage.setItem("data",JSON.stringify(data));
+  render();
+}
+
+function exportPDF(){
+  const { jsPDF }=window.jspdf;
+  const doc=new jsPDF('l');
+
+  doc.text("RS Préstamos",14,10);
+
+  const pdfData=data.map(r=>[
+    r.nombre,
+    `$${Number(r.monto).toLocaleString()}`,
+    `${r.interes}%`,
+    r.plazo,
+    `$${r.cuota}`,
+    r.inicio,
+    r.vencimiento,
+    `$${r.balance}`,
+    r.estado
+  ]);
+
+  doc.autoTable({
+    head:[["Nombre","Monto","Interés","Plazo","Cuota","Inicio","Vencimiento","Balance","Estado"]],
+    body:pdfData,
+    startY:15
+  });
+
+  doc.save("RS_Prestamos.pdf");
+}
+</script>
+
+</body>
+</html>
