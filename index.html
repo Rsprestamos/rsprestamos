@@ -153,12 +153,26 @@ tr:hover{background:#f9fafb}
   </div>
 </div>
 
-<script>
-const PASSWORD="1234";
-let data=JSON.parse(localStorage.getItem("data"))||[];
-let editIndex=null;
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.9.0/firebase-app.js";
+import { getFirestore, collection, addDoc, getDocs, deleteDoc, doc, updateDoc } from "https://www.gstatic.com/firebasejs/12.9.0/firebase-firestore.js";
 
-function login(){
+const firebaseConfig = {
+  apiKey: "AIzaSyDQrkhUyftBZ1Z31Xw1BqVqIZ7lYrMfvM8",
+  authDomain: "rsprestamos.firebaseapp.com",
+  projectId: "rsprestamos",
+  storageBucket: "rsprestamos.firebasestorage.app",
+  messagingSenderId: "809305023738",
+  appId: "1:809305023738:web:579622067638ec193dd543"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+const PASSWORD="1234";
+let editId=null;
+
+window.login=function(){
   if(document.getElementById("password").value===PASSWORD){
     document.getElementById("loginBox").style.display="none";
     document.getElementById("main").style.display="block";
@@ -168,9 +182,9 @@ function login(){
   }
 }
 
-function logout(){location.reload();}
-function openModal(){document.getElementById("modal").style.display="flex";}
-function closeModal(){document.getElementById("modal").style.display="none";}
+window.logout=function(){location.reload();}
+window.openModal=function(){document.getElementById("modal").style.display="flex";}
+window.closeModal=function(){document.getElementById("modal").style.display="none";}
 
 function calcCuota(monto,plazo){
   if(plazo==="13 semanas") return (monto/13).toFixed(2);
@@ -187,7 +201,7 @@ function calcVencimiento(inicio,plazo){
   return d;
 }
 
-function add(){
+window.add=async function(){
   const nombre=document.getElementById("nombre").value;
   const monto=parseFloat(document.getElementById("monto").value)||0;
   const interes=parseFloat(document.getElementById("interes").value)||0;
@@ -202,7 +216,10 @@ function add(){
   const venc=calcVencimiento(inicio,plazo);
 
   const cliente={
-    nombre,monto,interes,plazo,
+    nombre,
+    monto,
+    interes,
+    plazo,
     cuota:calcCuota(monto,plazo),
     inicio:inicio.toLocaleDateString(),
     vencimiento:venc.toLocaleDateString(),
@@ -210,47 +227,46 @@ function add(){
     estado:"activo"
   };
 
-  if(editIndex===null){
-    data.push(cliente);
+  if(editId===null){
+    await addDoc(collection(db,"clientes"),cliente);
   } else {
-    data[editIndex]=cliente;
-    editIndex=null;
+    await updateDoc(doc(db,"clientes",editId),cliente);
+    editId=null;
   }
 
-  localStorage.setItem("data",JSON.stringify(data));
   render();
   closeModal();
-
-  document.getElementById("nombre").value="";
-  document.getElementById("monto").value="";
-  document.getElementById("interes").value="";
 }
 
-function editCliente(i){
-  const c=data[i];
-  document.getElementById("nombre").value=c.nombre;
-  document.getElementById("monto").value=c.monto;
-  document.getElementById("interes").value=c.interes;
-  document.getElementById("plazo").value=c.plazo;
-  editIndex=i;
+window.editCliente=function(id,data){
+  document.getElementById("nombre").value=data.nombre;
+  document.getElementById("monto").value=data.monto;
+  document.getElementById("interes").value=data.interes;
+  document.getElementById("plazo").value=data.plazo;
+  editId=id;
   openModal();
 }
 
-function delCliente(i){
-  data.splice(i,1);
-  localStorage.setItem("data",JSON.stringify(data));
+window.delCliente=async function(id){
+  await deleteDoc(doc(db,"clientes",id));
   render();
 }
 
-function render(){
+window.changeEstado=async function(id,val){
+  await updateDoc(doc(db,"clientes",id),{estado:val});
+  render();
+}
+
+window.render=async function(){
   const rows=document.getElementById("rows");
   const search=document.getElementById("search").value.toLowerCase();
-  const hoy=new Date();
   rows.innerHTML="";
 
-  data.forEach((r,i)=>{
-    const venc=new Date(r.vencimiento);
-    if(venc<hoy && r.estado!=="pagado") r.estado="atrasado";
+  const querySnapshot=await getDocs(collection(db,"clientes"));
+
+  querySnapshot.forEach(docSnap=>{
+    const r=docSnap.data();
+    const id=docSnap.id;
 
     if(JSON.stringify(r).toLowerCase().includes(search)){
       rows.innerHTML+=`
@@ -264,53 +280,25 @@ function render(){
         <td>${r.vencimiento}</td>
         <td>$${r.balance}</td>
         <td class="estado ${r.estado}">
-          <select onchange="changeEstado(${i},this.value)">
+          <select onchange="changeEstado('${id}',this.value)">
             <option value="activo" ${r.estado=='activo'?'selected':''}>Activo</option>
             <option value="atrasado" ${r.estado=='atrasado'?'selected':''}>Atrasado</option>
             <option value="pagado" ${r.estado=='pagado'?'selected':''}>Pagado</option>
           </select>
         </td>
         <td>
-          <button class="primary" onclick="editCliente(${i})">Editar</button>
-          <button class="danger" onclick="delCliente(${i})">Eliminar</button>
+          <button class="primary" onclick='editCliente("${id}",${JSON.stringify(r)})'>Editar</button>
+          <button class="danger" onclick="delCliente('${id}')">Eliminar</button>
         </td>
       </tr>`;
     }
   });
-
-  localStorage.setItem("data",JSON.stringify(data));
 }
 
-function changeEstado(i,val){
-  data[i].estado=val;
-  localStorage.setItem("data",JSON.stringify(data));
-  render();
-}
-
-function exportPDF(){
+window.exportPDF=function(){
   const { jsPDF }=window.jspdf;
   const doc=new jsPDF('l');
-
   doc.text("RS Préstamos",14,10);
-
-  const pdfData=data.map(r=>[
-    r.nombre,
-    `$${Number(r.monto).toLocaleString()}`,
-    `${r.interes}%`,
-    r.plazo,
-    `$${r.cuota}`,
-    r.inicio,
-    r.vencimiento,
-    `$${r.balance}`,
-    r.estado
-  ]);
-
-  doc.autoTable({
-    head:[["Nombre","Monto","Interés","Plazo","Cuota","Inicio","Vencimiento","Balance","Estado"]],
-    body:pdfData,
-    startY:15
-  });
-
   doc.save("RS_Prestamos.pdf");
 }
 </script>
