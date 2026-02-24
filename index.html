@@ -87,6 +87,7 @@ tr:hover{background:#f9fafb}
       <option value="8 semanas">8 semanas</option>
       <option value="48 días">48 días</option>
       <option value="46 días">46 días</option>
+      <option value="90 días">90 días</option>
       <option value="abierto">Plazo abierto</option>
     </select>
     <button class="primary" onclick="add()">Guardar</button>
@@ -151,6 +152,7 @@ function calcCuota(monto,plazo){
   if(plazo==="8 semanas") return (monto/8).toFixed(2);
   if(plazo==="48 días") return (monto/48).toFixed(2);
   if(plazo==="46 días") return (monto/46).toFixed(2);
+  if(plazo==="90 días") return (monto/90).toFixed(2);
   return "0.00";
 }
 
@@ -161,6 +163,7 @@ function calcVencimiento(inicio,plazo){
   if(plazo==="8 semanas") d.setDate(d.getDate()+56);
   if(plazo==="48 días") d.setDate(d.getDate()+48);
   if(plazo==="46 días") d.setDate(d.getDate()+46);
+  if(plazo==="90 días") d.setDate(d.getDate()+90);
   return d.toLocaleDateString();
 }
 
@@ -188,7 +191,8 @@ window.add=async function(){
     let cantidadCuotas=plazo==="13 semanas"?13:
                        plazo==="8 semanas"?8:
                        plazo==="48 días"?48:
-                       plazo==="46 días"?46:1;
+                       plazo==="46 días"?46:
+                       plazo==="90 días"?90:1;
 
     balanceFinal=(cuotaManual*cantidadCuotas).toFixed(2);
     interesFinal=(((balanceFinal-monto)/monto)*100).toFixed(2);
