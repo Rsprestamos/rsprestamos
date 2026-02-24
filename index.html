@@ -12,88 +12,26 @@
 body{font-family:Arial;background:#eef1f4;margin:0}
 #loginBox{display:flex;height:100vh;justify-content:center;align-items:center}
 .card{background:#fff;padding:30px;width:100%;max-width:350px;border-radius:12px;box-shadow:0 5px 20px rgba(0,0,0,0.1)}
-
 input,select,button{padding:8px;font-size:14px;border-radius:8px;border:1px solid #ddd}
 button{cursor:pointer;transition:0.2s}
-
 .primary{background:#1A73E8;color:#fff;border:none}
 .primary:hover{background:#1558b0}
-
 .secondary{background:#4b5563;color:#fff;border:none}
 .secondary:hover{background:#374151}
-
 .danger{background:#e53935;color:#fff;border:none}
 .danger:hover{background:#b71c1c}
-
-.topbar{
-  display:flex;
-  align-items:center;
-  gap:15px;
-  padding:12px 20px;
-  background:#0B3D91;
-  color:#fff;
-  flex-wrap:wrap;
-}
-
-.logo{
-  width:50px;
-  height:50px;
-  border-radius:50%;
-  object-fit:cover;
-  border:2px solid #fff;
-}
-
+.topbar{display:flex;align-items:center;gap:15px;padding:12px 20px;background:#0B3D91;color:#fff;flex-wrap:wrap;}
+.logo{width:50px;height:50px;border-radius:50%;object-fit:cover;border:2px solid #fff;}
 .topbar h2{margin:0;font-size:18px;color:#fff}
-
-table{
-  width:95%;
-  margin:15px auto;
-  border-collapse:collapse;
-  background:#fff;
-  border-radius:12px;
-  overflow:hidden;
-  box-shadow:0 5px 15px rgba(0,0,0,0.08);
-}
-
-th,td{
-  padding:10px;
-  border-bottom:1px solid #eee;
-  text-align:left;
-  font-size:14px;
-}
-
+table{width:95%;margin:15px auto;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 5px 15px rgba(0,0,0,0.08);}
+th,td{padding:10px;border-bottom:1px solid #eee;text-align:left;font-size:14px;}
 tr:hover{background:#f9fafb}
-
-.estado select{
-  border:none;
-  font-weight:bold;
-  padding:6px;
-  border-radius:8px;
-  color:#fff;
-}
-
+.estado select{border:none;font-weight:bold;padding:6px;border-radius:8px;color:#fff;}
 .estado.activo select{background:#1A73E8}
 .estado.atrasado select{background:#C0392B}
 .estado.pagado select{background:#27AE60}
-
-.modal{
-  display:none;
-  position:fixed;
-  inset:0;
-  background:rgba(0,0,0,0.4);
-  justify-content:center;
-  align-items:center;
-}
-
-.modal-content{
-  background:#fff;
-  padding:20px;
-  border-radius:12px;
-  width:320px;
-  display:flex;
-  flex-direction:column;
-  gap:10px;
-}
+.modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.4);justify-content:center;align-items:center;}
+.modal-content{background:#fff;padding:20px;border-radius:12px;width:320px;display:flex;flex-direction:column;gap:10px;}
 </style>
 </head>
 
@@ -143,15 +81,33 @@ tr:hover{background:#f9fafb}
     <input id="nombre" placeholder="Nombre">
     <input id="monto" placeholder="Monto">
     <input id="interes" placeholder="Interés %">
+    <input id="cuotaManual" placeholder="Cuota acordada (opcional)">
     <select id="plazo">
       <option value="13 semanas">13 semanas</option>
       <option value="8 semanas">8 semanas</option>
       <option value="48 días">48 días</option>
+      <option value="46 días">46 días</option>
+      <option value="abierto">Plazo abierto</option>
     </select>
     <button class="primary" onclick="add()">Guardar</button>
     <button onclick="closeModal()">Cancelar</button>
   </div>
 </div>
+
+<script>
+function formatNumberInput(input){
+  let value = input.value.replace(/,/g,'').replace(/[^\d]/g,'');
+  if(value){
+    input.value = Number(value).toLocaleString();
+  }
+}
+
+document.addEventListener("input", function(e){
+  if(e.target.id==="monto" || e.target.id==="cuotaManual"){
+    formatNumberInput(e.target);
+  }
+});
+</script>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.9.0/firebase-app.js";
@@ -186,25 +142,33 @@ window.logout=function(){location.reload();}
 window.openModal=function(){document.getElementById("modal").style.display="flex";}
 window.closeModal=function(){document.getElementById("modal").style.display="none";}
 
+function limpiarNumero(valor){
+  return parseFloat(valor.replace(/,/g,'')) || 0;
+}
+
 function calcCuota(monto,plazo){
   if(plazo==="13 semanas") return (monto/13).toFixed(2);
   if(plazo==="8 semanas") return (monto/8).toFixed(2);
   if(plazo==="48 días") return (monto/48).toFixed(2);
+  if(plazo==="46 días") return (monto/46).toFixed(2);
   return "0.00";
 }
 
 function calcVencimiento(inicio,plazo){
+  if(plazo==="abierto") return "Sin fecha";
   const d=new Date(inicio);
   if(plazo==="13 semanas") d.setDate(d.getDate()+91);
   if(plazo==="8 semanas") d.setDate(d.getDate()+56);
   if(plazo==="48 días") d.setDate(d.getDate()+48);
-  return d;
+  if(plazo==="46 días") d.setDate(d.getDate()+46);
+  return d.toLocaleDateString();
 }
 
 window.add=async function(){
   const nombre=document.getElementById("nombre").value;
-  const monto=parseFloat(document.getElementById("monto").value)||0;
-  const interes=parseFloat(document.getElementById("interes").value)||0;
+  const monto=limpiarNumero(document.getElementById("monto").value);
+  const interesInput=parseFloat(document.getElementById("interes").value)||0;
+  const cuotaManual=limpiarNumero(document.getElementById("cuotaManual").value);
   const plazo=document.getElementById("plazo").value;
 
   if(!nombre || monto<=0){
@@ -212,20 +176,28 @@ window.add=async function(){
     return;
   }
 
-  const inicio=new Date();
-  const venc=calcVencimiento(inicio,plazo);
+  const inicio=new Date().toLocaleDateString();
+  const venc=calcVencimiento(new Date(),plazo);
 
-  const cliente={
-    nombre,
-    monto,
-    interes,
-    plazo,
-    cuota:calcCuota(monto,plazo),
-    inicio:inicio.toLocaleDateString(),
-    vencimiento:venc.toLocaleDateString(),
-    balance:(monto*(1+interes/100)).toFixed(2),
-    estado:"activo"
-  };
+  let cuotaFinal;
+  let interesFinal=interesInput;
+  let balanceFinal;
+
+  if(cuotaManual>0){
+    cuotaFinal=cuotaManual.toFixed(2);
+    let cantidadCuotas=plazo==="13 semanas"?13:
+                       plazo==="8 semanas"?8:
+                       plazo==="48 días"?48:
+                       plazo==="46 días"?46:1;
+
+    balanceFinal=(cuotaManual*cantidadCuotas).toFixed(2);
+    interesFinal=(((balanceFinal-monto)/monto)*100).toFixed(2);
+  } else {
+    cuotaFinal=calcCuota(monto,plazo);
+    balanceFinal=(monto*(1+interesInput/100)).toFixed(2);
+  }
+
+  const cliente={nombre,monto,interes:interesFinal,plazo,cuota:cuotaFinal,inicio,vencimiento:venc,balance:balanceFinal,estado:"activo"};
 
   if(editId===null){
     await addDoc(collection(db,"clientes"),cliente);
@@ -236,12 +208,18 @@ window.add=async function(){
 
   render();
   closeModal();
+  document.getElementById("nombre").value="";
+  document.getElementById("monto").value="";
+  document.getElementById("interes").value="";
+  document.getElementById("cuotaManual").value="";
+  document.getElementById("plazo").selectedIndex=0;
 }
 
 window.editCliente=function(id,data){
   document.getElementById("nombre").value=data.nombre;
-  document.getElementById("monto").value=data.monto;
+  document.getElementById("monto").value=Number(data.monto).toLocaleString();
   document.getElementById("interes").value=data.interes;
+  document.getElementById("cuotaManual").value=Number(data.cuota).toLocaleString();
   document.getElementById("plazo").value=data.plazo;
   editId=id;
   openModal();
@@ -257,11 +235,31 @@ window.changeEstado=async function(id,val){
   render();
 }
 
+window.exportPDF=async function(){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  doc.text("Reporte de Clientes - RS Préstamos",14,15);
+
+  const querySnapshot=await getDocs(collection(db,"clientes"));
+  let data=[];
+  querySnapshot.forEach(docSnap=>{
+    const r=docSnap.data();
+    data.push([r.nombre,Number(r.monto).toLocaleString(),r.interes+"%",r.plazo,Number(r.cuota).toLocaleString(),Number(r.balance).toLocaleString(),r.estado]);
+  });
+
+  doc.autoTable({
+    head:[["Nombre","Monto","Interés","Plazo","Cuota","Balance","Estado"]],
+    body:data,
+    startY:25
+  });
+
+  doc.save("reporte_clientes.pdf");
+}
+
 window.render=async function(){
   const rows=document.getElementById("rows");
   const search=document.getElementById("search").value.toLowerCase();
   rows.innerHTML="";
-
   const querySnapshot=await getDocs(collection(db,"clientes"));
 
   querySnapshot.forEach(docSnap=>{
@@ -275,10 +273,10 @@ window.render=async function(){
         <td>$${Number(r.monto).toLocaleString()}</td>
         <td>${r.interes}%</td>
         <td>${r.plazo}</td>
-        <td>$${r.cuota}</td>
+        <td>$${Number(r.cuota).toLocaleString()}</td>
         <td>${r.inicio}</td>
         <td>${r.vencimiento}</td>
-        <td>$${r.balance}</td>
+        <td>$${Number(r.balance).toLocaleString()}</td>
         <td class="estado ${r.estado}">
           <select onchange="changeEstado('${id}',this.value)">
             <option value="activo" ${r.estado=='activo'?'selected':''}>Activo</option>
@@ -293,13 +291,6 @@ window.render=async function(){
       </tr>`;
     }
   });
-}
-
-window.exportPDF=function(){
-  const { jsPDF }=window.jspdf;
-  const doc=new jsPDF('l');
-  doc.text("RS Préstamos",14,10);
-  doc.save("RS_Prestamos.pdf");
 }
 </script>
 
